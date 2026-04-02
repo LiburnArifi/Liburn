@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="UTF-8">
+<title>Math Chatbot Pro</title>
+
+<!-- OCR -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+
+<style>
+body {
+    background: linear-gradient(to right, #4facfe, #00f2fe);
+    font-family: Arial;
+}
+
+#container {
+    width: 500px;
+    margin: 40px auto;
+    background: white;
+    padding: 15px;
+    border-radius: 12px;
+}
+
+#chatbox {
+    height: 450px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    padding: 10px;
+}
+
+.user { text-align: right; color: blue; }
+.bot { text-align: left; color: green; }
+
+input { width: 55%; padding: 8px; }
+
+button {
+    padding: 8px;
+    background: #4facfe;
+    color: white;
+    border: none;
+    cursor: pointer;
+}
+
+video { width: 100%; display:none; margin-top:10px; }
+</style>
+</head>
+
+<body>
+
+<div id="container">
+<h3>🤖 Math Chatbot PRO</h3>
+
+<div id="chatbox"></div>
+
+<input id="userInput" placeholder="Shkruaj pyetje...">
+<button onclick="sendMessage()">Dërgo</button>
+<button onclick="quiz()">Kuiz</button>
+<button onclick="startScan()">📷 Scan</button>
+
+<video id="video" autoplay></video>
+<canvas id="canvas" style="display:none;"></canvas>
+
+</div>
+
+<script>
+
+let quizAnswer = null;
+
+// ================= CHAT =================
+function sendMessage() {
+    let input = document.getElementById("userInput").value.trim();
+    if (!input) return;
+
+    let chat = document.getElementById("chatbox");
+    chat.innerHTML += `<div class="user">Ti: ${input}</div>`;
+
+    let res = getBotResponse(input.toLowerCase());
+
+    setTimeout(()=>{
+        chat.innerHTML += `<div class="bot">Bot: ${res}</div>`;
+        chat.scrollTop = chat.scrollHeight;
+    },300);
+
+    document.getElementById("userInput").value="";
+}
+
+// ================= LOGJIKA =================
+function getBotResponse(msg){
+
+    msg = msg.replace(",", ".");
+
+    // RRËNJA
+    if(msg.includes("√") || msg.includes("rrenja")){
+        let n = msg.match(/\d+/);
+        if(n) return Math.sqrt(n[0]);
+    }
+
+    // FUQI
+    let pow = msg.match(/(\d+)\^(\d+)/);
+    if(pow) return Math.pow(pow[1], pow[2]);
+
+    // %
+    let perc = msg.match(/(\d+)%.*?(\d+)/);
+    if(perc) return (perc[1]/100)*perc[2];
+
+    // FAKTORIAL
+    let fact = msg.match(/(\d+)!/);
+    if(fact){
+        let n=fact[1], r=1;
+        for(let i=1;i<=n;i++) r*=i;
+        return r;
+    }
+
+    // BARAZIM
+    let eq = msg.match(/(\d*)x([\+\-]\d+)?=(\d+)/);
+    if(eq){
+        let a = eq[1]==""?1:parseFloat(eq[1]);
+        let b = eq[2]?parseFloat(eq[2]):0;
+        let c = parseFloat(eq[3]);
+        return "x = "+((c-b)/a);
+    }
+
+    // THYESA
+    let frac = msg.match(/(\d+)\/(\d+)([\+\-\*\/])(\d+)\/(\d+)/);
+    if(frac){
+        let a=+frac[1],b=+frac[2],c=+frac[4],d=+frac[5];
+        let op=frac[3],num,den;
+
+        if(op=="+"){num=a*d+c*b;den=b*d;}
+        if(op=="-"){num=a*d-c*b;den=b*d;}
+        if(op=="*"){num=a*c;den=b*d;}
+        if(op=="/"){num=a*d;den=b*c;}
+
+        return num+"/"+den;
+    }
+
+    // VEPRIME
+    let m = msg.match(/(\d+)([\+\-\*\/])(\d+)/);
+    if(m){
+        let a=+m[1],b=+m[3];
+        if(m[2]=="+") return a+b;
+        if(m[2]=="-") return a-b;
+        if(m[2]=="*") return a*b;
+        if(m[2]=="/") return b!=0?a/b:"0 jo!";
+    }
+
+    // NUMER PRIM
+    if(msg.includes("prim")){
+        let n = parseInt(msg.match(/\d+/));
+        for(let i=2;i<n;i++) if(n%i==0) return "Jo prim";
+        return "Prim";
+    }
+
+    // GJEOMETRI
+    if(msg.includes("katror")) return "P=4a, S=a²";
+    if(msg.includes("rreth")) return "S=πr²";
+
+    return "Provo: 2^3, √16, 20% e 50, 5!, 3x+2=11";
+}
+
+// ================= QUIZ =================
+function quiz(){
+    let a=Math.floor(Math.random()*10)+1;
+    let b=Math.floor(Math.random()*10)+1;
+    quizAnswer=a+b;
+
+    document.getElementById("chatbox").innerHTML+=
+    `<div class="bot">Sa është ${a}+${b} ?</div>`;
+}
+
+// ================= SCAN =================
+async function startScan(){
+    const video=document.getElementById("video");
+    const canvas=document.getElementById("canvas");
+    const chat=document.getElementById("chatbox");
+
+    video.style.display="block";
+
+    try{
+        const stream=await navigator.mediaDevices.getUserMedia({video:true});
+        video.srcObject=stream;
+
+        setTimeout(async()=>{
+            canvas.width=video.videoWidth;
+            canvas.height=video.videoHeight;
+            canvas.getContext("2d").drawImage(video,0,0);
+
+            stream.getTracks().forEach(t=>t.stop());
+            video.style.display="none";
+
+            let res=await Tesseract.recognize(canvas,"eng");
+            let text=res.data.text;
+
+            chat.innerHTML+=`<div class="user">📷 ${text}</div>`;
+
+            let reply=getBotResponse(text.toLowerCase());
+            chat.innerHTML+=`<div class="bot">${reply}</div>`;
+
+        },3000);
+
+    }catch{
+        chat.innerHTML+=`<div class="bot">Kamera nuk u lejua</div>`;
+    }
+}
+
+// ENTER
+document.getElementById("userInput")
+.addEventListener("keypress",e=>{
+    if(e.key==="Enter") sendMessage();
+});
+
+</script>
+
+</body>
+</html>
